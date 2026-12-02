@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>HUNTED — VR Prototype</title>
+<style>
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#05080d;color:#d8f5ff;font-family:Arial,sans-serif}
+  #hud{position:fixed;z-index:5;left:14px;top:12px;max-width:340px;padding:12px 14px;background:#07131ddd;border:1px solid #1a7185;border-radius:10px;line-height:1.45}
+  #hud strong{letter-spacing:3px;color:#6ee7ff}
+  #hint{font-size:12px;color:#b4d2dc}
+  #status{font-size:13px;color:#9ef7cf;margin-top:5px}
+  #start{position:fixed;z-index:6;inset:0;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse,#142c3c,#03060b 70%);text-align:center;padding:24px}
+  #panel{max-width:440px}
+  h1{font-size:42px;letter-spacing:9px;margin:0 0 8px;color:#72e8ff}
+  button{background:#0c7188;color:white;border:1px solid #6ee7ff;border-radius:8px;padding:13px 20px;font-size:16px;font-weight:bold}
+  #mobile{position:fixed;z-index:5;bottom:20px;right:18px;display:none}
+  #mobile button{opacity:.8}
+</style>
+</head>
+<body>
+<div id="hud"><strong>HUNTED</strong><div>UNDERGROUND LAB • TEST BUILD</div><div id="hint">Find the green exit door. Keep moving.</div><div id="status">Loading facility…</div></div>
+<div id="start"><div id="panel"><h1>HUNTED</h1><p>A spooky VR escape prototype.</p><p>Enter the lab, avoid the creature, and reach the green exit.</p><button id="play">START</button><p id="compat" style="font-size:12px;color:#9bb4c0">For VR, open this page in Meta Quest Browser and use the VR button.</p></div></div>
+<div id="mobile"><button id="move">MOVE</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { VRButton } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/webxr/VRButton.js';
+
+const status=document.getElementById('status');
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x071019); scene.fog=new THREE.Fog(0x071019,8,38);
+const camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,100); camera.position.set(0,1.65,7);
+const renderer=new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.setSize(innerWidth,innerHeight); renderer.xr.enabled=true; renderer.shadowMap.enabled=true; document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0x9fcfff,0x10151c,1.2));
+const light=new THREE.PointLight(0x4bdcff,2,18); light.position.set(0,3,0); scene.add(light);
+const mat=(c,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color:c,roughness:rough,metalness:metal});
+const floorMat=mat(0x26313a), wallMat=mat(0x46535d), darkMat=mat(0x101820), glowMat=new THREE.MeshStandardMaterial({color:0x31ff9c,emissive:0x087a42,emissiveIntensity:1.8});
+function block(x,y,z,sx,sy,sz,m){const o=new THREE.Mesh(new THREE.BoxGeometry(sx,sy,sz),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;scene.add(o);return o;}
+block(0,-.15,0,12,.3,42,floorMat); block(0,4,0,12,.3,42,darkMat);
+for(let z=-20;z<=20;z+=4){block(-6,2,z,.35,4,4,wallMat);block(6,2,z,.35,4,4,wallMat);const lamp=new THREE.PointLight(0x62dfff,.7,8);lamp.position.set(0,3.6,z);scene.add(lamp);block(0,3.82,z,1.2,.08,.35,mat(0x63dfff,.3));}
+block(0,1.7,-19,3.2,3.4,.35,wallMat);
+block(0,1.5,-18.78,1.7,2.5,.12,glowMat);
+for(let i=0;i<5;i++){block(-3.8,1.1,-9+i*4,1.2,2.2,1.2,darkMat);block(3.8,1.1,-7+i*4,1.2,2.2,1.2,darkMat);}
+const monster=new THREE.Group(); scene.add(monster);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.55,1.25,4,8),mat(0x121820));body.position.y=1.15;monster.add(body);
+const eyeMat=new THREE.MeshBasicMaterial({color:0xff344e});
+for(const x of [-.2,.2]){const eye=new THREE.Mesh(new THREE.SphereGeometry(.075,12,8),eyeMat);eye.position.set(x,1.65,-.47);monster.add(eye);}
+monster.position.set(0,0,-12);
+const controllers=[renderer.xr.getController(0),renderer.xr.getController(1)];controllers.forEach(c=>scene.add(c));
+let active=false,won=false,prevHands=[null,null],lastTime=0;
+function setStatus(t){status.textContent=t;}
+document.getElementById('play').onclick=()=>{active=true;document.getElementById('start').style.display='none';setStatus('Objective: reach the green exit.');};
+const vr=VRButton.createButton(renderer);document.body.appendChild(vr);
+function moveForward(amount){const dir=new THREE.Vector3();camera.getWorldDirection(dir);dir.y=0;dir.normalize();camera.position.addScaledVector(dir,amount);camera.position.x=THREE.MathUtils.clamp(camera.position.x,-4.8,4.8);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-18,9);}
+document.getElementById('move').onclick=()=>moveForward(.7);
+function animate(t){
+ renderer.setAnimationLoop(()=>{
+  const now=performance.now(),dt=Math.min((now-(lastTime||now))/1000,.05);lastTime=now;
+  if(active&&!won){
+   // Experimental controller-pull locomotion: pull each controller backwards to move forward.
+   if(renderer.xr.isPresenting){
+    controllers.forEach((c,i)=>{const p=new THREE.Vector3();c.getWorldPosition(p);if(prevHands[i]){const dz=p.z-prevHands[i].z;if(dz>.035)moveForward(Math.min(dz*1.8,.12));}prevHands[i]=p;});
+   } else if(keys.ArrowUp||keys.w)moveForward(dt*2.2);
+   const target=new THREE.Vector3(camera.position.x*.35,0,camera.position.z-5.5);
+   monster.position.lerp(target,dt*.11);
+   monster.lookAt(camera.position.x,1.2,camera.position.z);
+   if(monster.position.distanceTo(new THREE.Vector3(camera.position.x,0,camera.position.z))<1.25){setStatus('The creature found you! Tap START to try again.');active=false;document.getElementById('start').style.display='flex';document.querySelector('#panel p').textContent='The creature caught up. Try another route.';}
+   if(camera.position.z<-17.2){won=true;setStatus('ESCAPED! Test complete.');}
+  }
+  renderer.render(scene,camera);
+ });
+}
+const keys={};addEventListener('keydown',e=>{keys[e.key]=true;});addEventListener('keyup',e=>{keys[e.key]=false;});
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+document.getElementById('mobile').style.display='block';
+setStatus('Ready. Press START.');
+animate();
+</script>
+</body>
+</html>
